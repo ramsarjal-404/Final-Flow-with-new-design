@@ -237,9 +237,10 @@ export default function AddServerWizard({ type, multiple, onClose, onFinish }: {
           <TextField value={d.cluster} disabled={!d.clusterOn} maxLength={256} aria-label="Cluster Name/IP" placeholder="Please enter cluster name(s) separated by comma"
             aria-invalid={v.inv('cluster')} onChange={(val) => set('cluster', val)} />
         </div>
-        <Field label={<span className="row" style={{ gap: 6 }}>Communication<InfoTip text="Policies support both Agent-based and WinRM-based communication. Each file server needs at least one valid communication method." /></span>}>
+        <Field label={<span className="row" style={{ gap: 6 }}>Communication<InfoTip text="The file server communicates through the Lepide agent." /></span>}>
+          {/* WinRM is hidden for now: put { value: 'winrm', label: 'WinRm' } back in items to offer it again (its panel below is kept). */}
           <Segmented mode="pressed" hug ariaLabel="Communication" value={d.communication}
-            items={[{ value: 'agent', label: 'Agent' }, { value: 'winrm', label: 'WinRm' }]} onChange={(val) => set('communication', val as 'agent' | 'winrm', 'sharePath')} />
+            items={[{ value: 'agent', label: 'Agent' }]} onChange={(val) => set('communication', val as 'agent' | 'winrm', 'sharePath')} />
         </Field>
         {d.communication === 'agent' ? (
           <div className="stack stack--sm">
