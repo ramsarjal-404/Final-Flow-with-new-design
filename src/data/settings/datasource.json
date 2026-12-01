@@ -5,47 +5,47 @@
       {
         "id": "salesforce",
         "label": "Salesforce",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/salesforce.png"
+        "logo": "/logos/datasource/salesforce.svg"
       },
       {
         "id": "ad",
         "label": "Active Directory",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/active-directory.png",
+        "logo": "/logos/datasource/active-directory.svg",
         "activeDirectory": true
       },
       {
         "id": "file-server",
         "label": "File Server",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/file-server.png",
-        "fileServerType": "list"
+        "fileServerType": "list",
+        "icon": "server"
       },
       {
         "id": "exchange-server",
         "label": "Exchange Server",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/exchange-server.png"
+        "logo": "/logos/datasource/exchange-server.svg"
       },
       {
         "id": "nasuni",
         "label": "Nasuni",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/nasuni.png",
+        "logo": "/logos/datasource/nasuni.png",
         "fileServerType": "nasuni"
       },
       {
         "id": "isilon",
         "label": "EMC Isilon",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/emc-isilon.png",
+        "logo": "/logos/datasource/dell-emc-isilon.svg",
         "fileServerType": "emc"
       },
       {
         "id": "nutanix",
         "label": "Nutanix",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/nutanix.png",
+        "logo": "/logos/datasource/nutanix.svg",
         "fileServerType": "nutanix"
       },
       {
         "id": "netapp",
         "label": "Net App Filer",
-        "logo": "https://lepide.vercel.app/blueprint/assets/settings/datasource/logos/netapp.png",
+        "logo": "/logos/datasource/netapp.svg",
         "fileServerType": "netapp7"
       }
     ],

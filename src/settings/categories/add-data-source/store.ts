@@ -2,6 +2,7 @@ import ds from '../../../data/settings/datasource.json';
 import { createStore, uid } from '../../../stores/createStore';
 import { defaultConfig } from './adData';
 import type { AdConfig } from './adData';
+import type { IconName } from '../../../ui';
 
 /* MOD-SDS Part 1 (data-model.md): AdDomain, FileServer, AuditRule, AuditPolicy, UserGroup, Backup,
    FsGeneralSettings. Module-level store = session scope (GAP-SDS-18 intended: survive navigation;
@@ -11,7 +12,8 @@ export type ServerType = 'windows' | 'netapp7' | 'netappCluster' | 'emc' | 'nasu
 export type AgentStatus = 'Installed' | 'Not Installed' | 'File Server Unavailable or Access Denied' | 'Installed via foreign Server';
 export type AuditStatus = 'Auditing Started' | 'Auditing Stopped';
 
-export type DataSourceTile = { id: string; label: string; logo: string; activeDirectory?: boolean; fileServerType?: 'list' | ServerType };
+/** A tile on Add Data Source: a brand logo (public/logos/datasource/) or, for generic sources, a design-system icon. */
+export type DataSourceTile = { id: string; label: string; logo?: string; icon?: IconName; activeDirectory?: boolean; fileServerType?: 'list' | ServerType };
 export type AdDomain = { id: string; domain: string; controller: string; logon: string; config: AdConfig };
 export type FileServer = {
   id: string; name: string; type: ServerType; domain: string; agentStatus: AgentStatus; auditStatus: AuditStatus; lastUpdate: string;

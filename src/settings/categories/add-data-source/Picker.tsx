@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { EmptyState, IconButton, SearchField, SetCard, ToneTag, useToast } from '../../../ui';
+import { EmptyState, Icon, IconButton, SearchField, SetCard, ToneTag, useToast } from '../../../ui';
 import { HeaderActions } from '../../SettingsFrame';
 import { ManageComponents, useComponentWizardOpen } from '../manage-component/ManagePanel';
 import { DATA_SOURCES, dsStore } from './store';
@@ -43,7 +43,7 @@ export default function Picker() {
                 const n = count(t);
                 return (
                   <button key={t.id} type="button" className="pick add-data-source-tile" onClick={() => open(t)}>
-                    <span className="pick__ic"><Logo src={t.logo} size={26} /></span>
+                    <span className="pick__ic">{t.icon ? <Icon name={t.icon} size={22} /> : <Logo src={t.logo!} size={26} />}</span>
                     <span className="pick__text"><b>{t.label}</b>{n > 0 && <ToneTag tone="good">{n} configured</ToneTag>}</span>
                   </button>
                 );
