@@ -139,3 +139,4 @@
 .ad-dual__chosen{background:var(--surface-2)}
 .ad-dual__empty{color:var(--ink-3)!important}
 .ad-dual__foot{padding:var(--s2) 14px;border-top:1px solid var(--border-soft);font:500 12.5px/18px var(--font);color:var(--ink-3)}
+.add-data-source-inline>.fld.add-data-source-port{flex:0 0 112px}

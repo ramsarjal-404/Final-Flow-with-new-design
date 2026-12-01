@@ -116,8 +116,9 @@ export default function ServerDetail() {
             </SetCard>
             <SetCard title="Database management">
               <KeyValues items={[
-                { label: 'SQL Server', value: dash(s.sqlServer) },
+                { label: 'PostgreSQL server', value: dash(s.sqlServer) },
                 { label: 'Database name', value: dash(s.database) },
+                { label: 'SSL', value: SSL_LABEL[s.sslMode ?? 'require'] ?? s.sslMode },
                 { label: 'Authentication mode', value: s.authMode },
                 { label: 'Time gap', value: String(s.timeGap) },
                 { label: 'Pattern mode', value: s.patternMode ? 'ON' : 'OFF' },
@@ -191,55 +192,62 @@ function AdvanceSettings({ server, onClose }: { server: FileServer; onClose: () 
   );
 }
 
-/* ---------------- DLG-SDS-18 Database Wizard ---------------- */
-type Task = 'create' | 'modify' | 'shrink' | 'checkpoint';
+/* ---------------- DLG-SDS-18 Database Wizard (PostgreSQL audit database) ---------------- */
+type Task = 'create' | 'modify' | 'vacuum' | 'analyze';
 const TASKS: { value: Task; label: string; desc: string }[] = [
-  { value: 'create', label: 'Create database', desc: 'Creates a new database for Lepide DSP for File Server.' },
+  { value: 'create', label: 'Create database', desc: 'Creates a new PostgreSQL database for Lepide DSP for File Server.' },
   { value: 'modify', label: 'Modify database', desc: 'Points the file server at another existing database.' },
-  { value: 'shrink', label: 'Shrink database', desc: 'Releases unused space in the database and log files.' },
-  { value: 'checkpoint', label: 'Check point and truncate log', desc: 'Writes a checkpoint and truncates the transaction log.' },
+  { value: 'vacuum', label: 'Reclaim space (VACUUM)', desc: 'Releases the space left by deleted and updated audit rows so it can be reused.' },
+  { value: 'analyze', label: 'Update statistics (ANALYZE)', desc: 'Refreshes the statistics PostgreSQL uses to plan queries, so reports stay fast.' },
 ];
+const SSL_LABEL: Record<string, string> = { require: 'Require', 'verify-full': 'Verify certificate', disable: 'Off' };
+const isPgName = (n: string) => /^[a-z_][a-z0-9_]{0,62}$/.test(n);
+const PG_NAME_RULE = 'Use lowercase letters, numbers and _, starting with a letter or _ (up to 63 characters).';
+/** "host:port" → its two parts (a value without a port uses PostgreSQL's 5432). */
+const splitHost = (v: string) => { const i = v.lastIndexOf(':'); return i > 0 ? [v.slice(0, i), v.slice(i + 1)] : [v, '5432']; };
 
 function DatabaseWizard({ server, onClose }: { server: FileServer; onClose: () => void }) {
   const toast = useToast();
   const [task, setTask] = useState<Task>('create');
   const [step, setStep] = useState(0);
-  const [sql, setSql] = useState(server.sqlServer);
+  const [host, setHost] = useState(splitHost(server.sqlServer)[0]);
+  const [port, setPort] = useState(splitHost(server.sqlServer)[1]);
   const [insert, setInsert] = useState('Yes');
-  const [auth, setAuth] = useState('windows');
-  const [user, setUser] = useState(server.sqlServer);
+  const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
+  const [ssl, setSsl] = useState(server.sslMode ?? 'require');
   const [db, setDb] = useState('');
   const [connT, setConnT] = useState<number | ''>(120); const [queryT, setQueryT] = useState<number | ''>(120);
-  const [dbSize, setDbSize] = useState<number | ''>(50); const [logSize, setLogSize] = useState<number | ''>(50);
-  const [custom, setCustom] = useState(false); const [dataPath, setDataPath] = useState(''); const [logPath, setLogPath] = useState('');
+  const [owner, setOwner] = useState(''); const [tablespace, setTablespace] = useState('');
   const [runDone, setRunDone] = useState(false);
   const v = useInvalid();
   const t = TASKS.find((x) => x.value === task)!;
   const needsDb = task === 'create' || task === 'modify';
-  const steps = ['Database Wizard', 'Connect to Server', ...(task === 'create' ? ['Database Settings'] : []), 'Database creation task'];
+  const steps = ['Database Wizard', 'Connect to Server', ...(task === 'create' ? ['Database Settings'] : []), 'Database task'];
   const cur = steps[step];
-  const onStatus = cur === 'Database creation task';
+  const onStatus = cur === 'Database task';
   const fail = (keys: string[], message: string) => { v.mark(keys); toast({ variant: 'error', title: 'Check the fields', message }); return false; };
-  const sqlExpress = () => toast({ variant: 'info', title: 'SQL Express', message: 'The Microsoft download page opens outside this prototype.' });
+  const target = `${host.trim()}:${port.trim()}`;
 
   const validate = () => {
     if (cur === 'Connect to Server') {
-      if (!sql.trim()) return fail(['sql'], 'Enter the SQL Server instance.');
-      if (!password) return fail(['password'], 'Enter the password.');
+      if (!host.trim()) return fail(['host'], 'Enter the PostgreSQL host name or IP.');
+      if (!/^\d{1,5}$/.test(port) || +port < 1 || +port > 65535) return fail(['port'], 'Enter a port between 1 and 65535.');
+      if (!user.trim() || !password) return fail([!user.trim() && 'user', !password && 'password'].filter(Boolean) as string[], 'Enter the PostgreSQL user name and password.');
       if (needsDb && !db.trim()) return fail(['db'], 'Enter the database name.');
+      if (needsDb && !isPgName(db.trim())) return fail(['db'], PG_NAME_RULE);
       if (!(Number(connT) > 0) || !(Number(queryT) > 0)) return fail([!(Number(connT) > 0) && 'connT', !(Number(queryT) > 0) && 'queryT'].filter(Boolean) as string[], 'Time-outs must be positive seconds.');
     }
     if (cur === 'Database Settings') {
-      if (!(Number(dbSize) > 0) || !(Number(logSize) > 0)) return fail([], 'Sizes must be positive MB values.');
-      if (custom && (!dataPath.trim() || !logPath.trim())) return fail(['dataPath', 'logPath'].filter((k) => !(k === 'dataPath' ? dataPath.trim() : logPath.trim())), 'Enter the data and log file paths, or clear the checkbox.');
+      if (owner.trim() && !isPgName(owner.trim())) return fail(['owner'], PG_NAME_RULE);
+      if (tablespace.trim() && !isPgName(tablespace.trim())) return fail(['tablespace'], PG_NAME_RULE);
     }
     return true;
   };
   const finish = () => {
     if (needsDb) {
       ds$.patchServers([server.id], () => ({
-        sqlServer: sql.trim(), database: db.trim(), authMode: auth === 'sql' ? 'Sql Server Authentication' : 'Windows Authentication',
+        sqlServer: target, database: db.trim(), sslMode: ssl, authMode: 'Password',
         dataInsertion: insert === 'Yes' ? 'File Server' : 'Lepide Console', lastUpdate: stampNow(),
       }));
     } else ds$.patchServers([server.id], () => ({ lastUpdate: stampNow() }));
@@ -255,30 +263,31 @@ function DatabaseWizard({ server, onClose }: { server: FileServer; onClose: () =
         <p className="add-data-source-lead">Select desired database task and click "Next"</p>
         <RadioGroup ariaLabel="Database task" value={task} onChange={(x) => setTask(x as Task)} options={TASKS.map((x) => ({ value: x.value, label: x.label }))} />
         <div className="add-data-source-block"><h4>Description</h4><p>{t.desc}</p></div>
-        <Note lead="Note:" sep=" ">If you do not have SQL Server installed then click this link to download SQL Express edition</Note>
-        <button type="button" className="add-data-source-linkbtn" onClick={sqlExpress}><Icon name="external" size={14} />https://www.microsoft.com/en-in/download/details.aspx?id=56840</button>
       </>
     );
   } else if (cur === 'Connect to Server') {
     body = (
       <>
         <h4 className="add-data-source-step-title">Connect to Server</h4>
-        <p className="add-data-source-lead">Enter server instance, authentication and database name, then click "Next"</p>
+        <p className="add-data-source-lead">Enter the PostgreSQL server, user name, password and database name, then click "Next"</p>
         <div className="add-data-source-two">
-          <TextField label="Server" value={sql} maxLength={256} aria-invalid={v.inv('sql')} onChange={(x) => { setSql(x); v.clear('sql'); }} />
-          <SelectField label={<span className="row" style={{ gap: 6 }}>Insert data from file server directly<InfoTip text="Minimum version 4.0 .Net Framework required on agent machine." /></span>}
+          <div className="add-data-source-inline">
+            <TextField label="Host name/IP" value={host} maxLength={256} placeholder="e.g. pg01.corp.local" aria-invalid={v.inv('host')} onChange={(x) => { setHost(x); v.clear('host'); }} />
+            <TextField className="add-data-source-port" label="Port" value={port} maxLength={5} inputMode="numeric" aria-invalid={v.inv('port')} onChange={(x) => { setPort(x.replace(/\D/g, '')); v.clear('port'); }} />
+          </div>
+          <SelectField label={<span className="row" style={{ gap: 6 }}>Insert data from file server directly<InfoTip text="The agent on the file server writes audit data straight to PostgreSQL, so it must be able to reach the host and port." /></span>}
             value={insert} options={['Yes', 'No']} onChange={setInsert} />
         </div>
-        <RadioGroup row ariaLabel="Authentication" value={auth} onChange={setAuth}
-          options={[{ value: 'windows', label: 'Windows authentication' }, { value: 'sql', label: 'SQL Server authentication' }]} />
         <div className="add-data-source-two">
-          <TextField label="User Name" value={user} maxLength={256} onChange={setUser} />
-          <div className="add-data-source-inline">
-            <PasswordField label="Password" value={password} maxLength={256} aria-invalid={v.inv('password')} onChange={(x) => { setPassword(x); v.clear('password'); }} autoComplete="new-password" />
-            <Button onClick={() => { setSql('NDR27\\SQL16'); v.clear('sql'); toast({ variant: 'success', title: 'Default SQL server', message: 'NDR27\\SQL16 selected.' }); }}>Use default SQL server</Button>
-          </div>
+          <TextField label="User Name" value={user} maxLength={63} aria-invalid={v.inv('user')} onChange={(x) => { setUser(x); v.clear('user'); }} />
+          <PasswordField label="Password" value={password} maxLength={256} aria-invalid={v.inv('password')} onChange={(x) => { setPassword(x); v.clear('password'); }} autoComplete="new-password" />
         </div>
-        {needsDb && <TextField label="Database" value={db} placeholder="<Enter text here>" maxLength={128} aria-invalid={v.inv('db')} onChange={(x) => { setDb(x); v.clear('db'); }} />}
+        <div className="add-data-source-two">
+          <SelectField label="SSL" value={ssl} onChange={setSsl}
+            options={[{ value: 'require', label: 'Require (Recommended)' }, { value: 'verify-full', label: 'Verify certificate' }, { value: 'disable', label: 'Off' }]} />
+          {needsDb && <TextField label="Database" value={db} placeholder="lepide_audit" maxLength={63} aria-invalid={v.inv('db')}
+            help="Lowercase letters, numbers and _ (up to 63 characters)." onChange={(x) => { setDb(x); v.clear('db'); }} />}
+        </div>
         <h4 className="add-data-source-sub">Change Connection properties</h4>
         <div className="add-data-source-inline">
           <NumberField label="Connection time-out" value={connT} min={0} suffix="seconds" error={v.inv('connT') ? ' ' : undefined} onChange={(x) => { setConnT(x); v.clear('connT'); }} />
@@ -291,25 +300,21 @@ function DatabaseWizard({ server, onClose }: { server: FileServer; onClose: () =
     body = (
       <>
         <h4 className="add-data-source-step-title">Database Settings</h4>
-        <p className="add-data-source-lead">Define new database size and path and click "Next"</p>
-        <h4 className="add-data-source-sub">Database size settings</h4>
+        <p className="add-data-source-lead">Choose who owns the new database and where it is stored, then click "Next"</p>
         <div className="add-data-source-two">
-          <NumberField label={<span className="row" style={{ gap: 6 }}>Initial Database Size<InfoTip text="Starting size of the data file; it grows automatically." /></span>} value={dbSize} min={0} suffix="MB" onChange={setDbSize} />
-          <NumberField label={<span className="row" style={{ gap: 6 }}>Initial Log File Size<InfoTip text="Starting size of the transaction log file." /></span>} value={logSize} min={0} suffix="MB" onChange={setLogSize} />
+          <TextField label="Owner" note="optional" value={owner} placeholder={user.trim() || 'The signed-in user'} maxLength={63}
+            aria-invalid={v.inv('owner')} help="The PostgreSQL role that owns the database. Defaults to the user you connect with." onChange={(x) => { setOwner(x); v.clear('owner'); }} />
+          <TextField label="Tablespace" note="optional" value={tablespace} placeholder="pg_default" maxLength={63}
+            aria-invalid={v.inv('tablespace')} help="Where the database's files live on the server. Leave empty for the default." onChange={(x) => { setTablespace(x); v.clear('tablespace'); }} />
         </div>
-        <h4 className="add-data-source-sub">Database and log file paths</h4>
-        <Checkbox label="Check if you want to change default database location" checked={custom} onChange={setCustom} />
-        <div className="add-data-source-two">
-          <TextField label="Data file path" value={dataPath} disabled={!custom} placeholder="<Enter text here>" maxLength={260} aria-invalid={v.inv('dataPath')} onChange={(x) => { setDataPath(x); v.clear('dataPath'); }} />
-          <TextField label="Log file path" value={logPath} disabled={!custom} placeholder="<Enter text here>" maxLength={260} aria-invalid={v.inv('logPath')} onChange={(x) => { setLogPath(x); v.clear('logPath'); }} />
-        </div>
+        <Note lead="Note:" sep=" ">The database is created with UTF8 encoding. PostgreSQL grows its files as needed, so no initial size is set.</Note>
       </>
     );
   } else {
     body = (
       <>
-        <h4 className="add-data-source-step-title">Database creation task</h4>
-        <StatusRunView tasks={[`${t.label}${needsDb ? ` ${db.trim()}` : ''} on ${sql.trim()}`]} onDone={() => setRunDone(true)} />
+        <h4 className="add-data-source-step-title">Database task</h4>
+        <StatusRunView tasks={[`${t.label}${needsDb ? ` ${db.trim()}` : ''} on ${target}`]} onDone={() => setRunDone(true)} />
       </>
     );
   }

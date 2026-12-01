@@ -14,10 +14,22 @@ import type { PickKind } from './DomainPicker';
 /* DLG-SDS-03 (single) and DLG-SDS-04 (multiple) Add file server wizards + DLG-SDS-06/07/08. */
 
 type StepId = 'server' | 'auditlog' | 'sql' | 'agent' | 'status';
-const STEP_LABEL: Record<StepId, string> = { server: 'Add file server', auditlog: 'Audit log Configuration', sql: 'Add SQL Server', agent: 'Add agent', status: 'Status' };
+const STEP_LABEL: Record<StepId, string> = { server: 'Add file server', auditlog: 'Audit log Configuration', sql: 'Add database', agent: 'Add agent', status: 'Status' };
 const stepsFor = (t: ServerType): StepId[] =>
   t === 'netapp7' ? ['server', 'sql', 'agent', 'status'] : t === 'netappCluster' ? ['server', 'auditlog', 'sql', 'status'] : ['server', 'sql', 'status'];
 const NAS_LABEL: Partial<Record<ServerType, string>> = { emc: 'EMC', nasuni: 'Nasuni', nutanix: 'Nutanix' };
+
+/* PostgreSQL (audit database). The prototype pretends every connection reaches this server version and these databases. */
+const PG_VERSION = 'PostgreSQL 16.2';
+const PG_DATABASES = ['lepide_audit', 'lepide_fsa', 'lepide_archive'];
+const PG_NAME_RULE = 'Use lowercase letters, numbers and _, starting with a letter or _ (up to 63 characters).';
+const isPgName = (n: string) => /^[a-z_][a-z0-9_]{0,62}$/.test(n);
+const isPort = (p: string) => /^\d{1,5}$/.test(p.trim()) && +p > 0 && +p <= 65535;
+const SSL_HELP: Record<string, string> = {
+  require: 'Encrypts the connection.',
+  'verify-full': "Encrypts the connection and checks the server's certificate and name.",
+  disable: 'Not encrypted: audit data crosses the network in plain text.',
+};
 
 type Row = { name: string; domain: string; user: string; password: string; sharePath: string; logicalPath: string };
 const mkRow = (name: string, domain: string): Row => ({ name, domain, user: '', password: '', sharePath: `\\\\${name}\\ADMIN$`, logicalPath: '-' });
@@ -28,7 +40,9 @@ const INIT = {
   port: '5988', syslog: '514', shareUser: '', sharePassword: '',
   // GAP-SDS-10: the built default "vsaddmin" is a typo of the vsadmin role named in the hint.
   alUser: 'vsadmin', alPassword: '', alMode: 'automatic', alManual: '', alVolume: 'cisf_logs', alAggregate: 'aggr 1',
-  sqlServer: '', insertDirect: 'Yes', sqlAuth: 'sql', sqlUser: '', sqlPassword: '', dbMode: 'create', dbName: '', dbSelect: 'LEPIDE200',
+  // Audit database: PostgreSQL (host + port, user name and password, SSL and a database).
+  dbHost: '', dbPort: '5432', insertDirect: 'Yes', dbUser: '', dbPassword: '',
+  sslMode: 'require', dbMode: 'create', dbName: '', dbSelect: '',
   agShare: '', agUser: '', agPassword: '', agConn: 'async', agAuto: true,
   mAuth: 'current', mUser: '', mPassword: '', common: false, shareName: '', commonLogical: '',
 };
@@ -57,7 +71,7 @@ export default function AddServerWizard({ type, multiple, onClose, onFinish }: {
   const set = <K extends keyof Draft>(k: K, val: Draft[K], ...clears: string[]) => {
     setD((x) => ({ ...x, [k]: val }));
     v.clear(k as string); clears.forEach(v.clear);
-    if (['sqlServer', 'sqlAuth', 'sqlUser', 'sqlPassword'].includes(k as string)) setTested(false);
+    if (['dbHost', 'dbPort', 'dbUser', 'dbPassword', 'sslMode'].includes(k as string)) setTested(false);
   };
   const fail = (keys: string[], message: string) => { v.mark(keys); toast({ variant: 'error', title: 'Check the highlighted fields', message }); return false; };
   const listed = (n: string) => servers.some((s) => s.name.toLowerCase() === n.trim().toLowerCase());
@@ -90,9 +104,12 @@ export default function AddServerWizard({ type, multiple, onClose, onFinish }: {
       return true;
     }
     if (cur === 'sql') {
-      if (!d.sqlServer.trim()) return fail(['sqlServer'], 'Enter the SQL Server name or click Browse.');
-      if (d.sqlAuth === 'sql' && (!d.sqlUser.trim() || !d.sqlPassword)) return fail(['sqlUser', 'sqlPassword'].filter((k) => !d[k as 'sqlUser'].trim()), 'Enter the SQL Server user name and password.');
+      if (!d.dbHost.trim()) return fail(['dbHost'], 'Enter the PostgreSQL host name or IP.');
+      if (!isPort(d.dbPort)) return fail(['dbPort'], 'Enter a port between 1 and 65535.');
+      if (!d.dbUser.trim() || !d.dbPassword) return fail(['dbUser', 'dbPassword'].filter((k) => !d[k as 'dbUser'].trim()), 'Enter the PostgreSQL user name and password.');
       if (d.dbMode === 'create' && !d.dbName.trim()) return fail(['dbName'], 'Enter a name for the new database.');
+      if (d.dbMode === 'create' && !isPgName(d.dbName.trim())) return fail(['dbName'], PG_NAME_RULE);
+      if (d.dbMode === 'select' && !d.dbSelect) return fail(['dbSelect'], 'Test the connection, then select a database.');
       return true;
     }
     if (cur === 'agent') {
@@ -111,9 +128,9 @@ export default function AddServerWizard({ type, multiple, onClose, onFinish }: {
       : type === 'netapp7' ? `Installing Agent for ${n}` : `Configuring audit for ${n}`;
   const finish = () => {
     const base = {
-      type, auditStatus: 'Auditing Stopped' as const, lastUpdate: stampNow(), sqlServer: d.sqlServer.trim(),
-      database: d.dbMode === 'create' ? d.dbName.trim() : d.dbSelect,
-      authMode: d.sqlAuth === 'sql' ? 'Sql Server Authentication' : 'Windows Authentication', timeGap: 24, patternMode: true,
+      type, auditStatus: 'Auditing Stopped' as const, lastUpdate: stampNow(), sqlServer: `${d.dbHost.trim()}:${d.dbPort.trim()}`,
+      database: d.dbMode === 'create' ? d.dbName.trim() : d.dbSelect, sslMode: d.sslMode,
+      authMode: 'Password', timeGap: 24, patternMode: true,
       dataInsertion: d.insertDirect === 'Yes' ? 'File Server' : 'Lepide Console',
     };
     let list: FileServer[];
@@ -364,47 +381,51 @@ export default function AddServerWizard({ type, multiple, onClose, onFinish }: {
       </>
     );
   } else if (cur === 'sql') {
+    const testConnection = () => {
+      const miss = [!d.dbHost.trim() && 'dbHost', !isPort(d.dbPort) && 'dbPort',
+        !d.dbUser.trim() && 'dbUser', !d.dbPassword && 'dbPassword'].filter(Boolean) as string[];
+      if (miss.length) { v.mark(miss); toast({ variant: 'error', title: 'Test connection', message: 'Enter the host, port and credentials first.' }); return; }
+      setTested(true);
+      if (d.dbMode === 'select' && !d.dbSelect) set('dbSelect', PG_DATABASES[0]);
+      toast({ variant: 'success', title: 'Test connection', message: `Connected to ${d.dbHost.trim()}:${d.dbPort.trim()} · ${PG_VERSION}.` });
+    };
     body = (
       <>
-        <h4 className="add-data-source-step-title">Provide SQL Server Information</h4>
+        <h4 className="add-data-source-step-title">Provide PostgreSQL Server Information</h4>
         <div className="add-data-source-two">
           <div className="add-data-source-inline">
-            <TextField label={req('SQL Server Name/IP')} value={d.sqlServer} maxLength={256} aria-invalid={v.inv('sqlServer')} onChange={(val) => set('sqlServer', val)} />
-            <Button icon="search" onClick={() => set('sqlServer', 'NDR27\\SQL19')}>Browse</Button>
+            <TextField label={req('Host name/IP')} value={d.dbHost} maxLength={256} placeholder="e.g. pg01.corp.local" aria-invalid={v.inv('dbHost')} onChange={(val) => set('dbHost', val)} />
+            <TextField className="add-data-source-port" label={req('Port')} value={d.dbPort} maxLength={5} inputMode="numeric" aria-invalid={v.inv('dbPort')} onChange={(val) => set('dbPort', val.replace(/\D/g, ''))} />
           </div>
-          <SelectField label={<span className="row" style={{ gap: 6 }}>Insert audit data directly to the database from the file server<InfoTip text="Minimum version 4.0 .Net Framework required on agent machine." /></span>}
+          <SelectField label={<span className="row" style={{ gap: 6 }}>Insert audit data directly to the database from the file server<InfoTip text="The agent on the file server writes audit data straight to PostgreSQL, so it must be able to reach the host and port above." /></span>}
             value={d.insertDirect} options={['Yes', 'No']} onChange={(val) => set('insertDirect', val)} />
         </div>
-        <RadioGroup row ariaLabel="SQL authentication" value={d.sqlAuth} onChange={(val) => set('sqlAuth', val, 'sqlUser', 'sqlPassword')}
-          options={[{ value: 'windows', label: 'Windows authentication' }, { value: 'sql', label: 'SQL Server Authentication (Recommended)' }]} />
         <div className="add-data-source-two">
-          <TextField label="User Name :" value={d.sqlUser} disabled={d.sqlAuth !== 'sql'} maxLength={256} aria-invalid={v.inv('sqlUser')} onChange={(val) => set('sqlUser', val)} />
-          <PasswordField label="Password :" value={d.sqlPassword} disabled={d.sqlAuth !== 'sql'} maxLength={256} aria-invalid={v.inv('sqlPassword')} onChange={(val) => set('sqlPassword', val)} autoComplete="new-password" />
+          <TextField label={req('User Name')} value={d.dbUser} maxLength={63} aria-invalid={v.inv('dbUser')} onChange={(val) => set('dbUser', val)} />
+          <PasswordField label={req('Password')} value={d.dbPassword} maxLength={256} aria-invalid={v.inv('dbPassword')} onChange={(val) => set('dbPassword', val)} autoComplete="new-password" />
+        </div>
+        <div className="add-data-source-two">
+          <SelectField label="SSL" value={d.sslMode} onChange={(val) => set('sslMode', val)} help={SSL_HELP[d.sslMode]}
+            options={[{ value: 'require', label: 'Require (Recommended)' }, { value: 'verify-full', label: 'Verify certificate' }, { value: 'disable', label: 'Off' }]} />
         </div>
         <div className="row row--wrap">
-          <Button icon="plug" onClick={() => {
-            const miss = [!d.sqlServer.trim() && 'sqlServer', d.sqlAuth === 'sql' && !d.sqlUser.trim() && 'sqlUser', d.sqlAuth === 'sql' && !d.sqlPassword && 'sqlPassword'].filter(Boolean) as string[];
-            if (miss.length) { v.mark(miss); toast({ variant: 'error', title: 'Test connection', message: 'Enter the SQL Server and credentials first.' }); return; }
-            setTested(true); toast({ variant: 'success', title: 'Test connection', message: `Connected to ${d.sqlServer.trim()}.` });
-          }}>Test connection</Button>
-          {tested && <span className="add-data-source-ok"><Icon name="check" size={14} />Connection verified</span>}
+          <Button icon="plug" onClick={testConnection}>Test connection</Button>
+          {tested && <span className="add-data-source-ok"><Icon name="check" size={14} />Connection verified · {PG_VERSION}</span>}
         </div>
-        <Note lead="Note:" sep=" ">Windows authentication credentials are only applicable for data insertion from the file server directly.</Note>
+        <Note lead="Note:" sep=" ">The user needs permission to create databases (CREATEDB), or to connect to the database you select.</Note>
         <h4 className="add-data-source-sub">Database Option :</h4>
         <div className="add-data-source-two">
           <div className="stack stack--sm">
-            <RadioGroup ariaLabel="Create database" value={d.dbMode} onChange={(val) => set('dbMode', val, 'dbName')} options={[{ value: 'create', label: 'Create Database :' }]} />
-            <TextField aria-label="Create database" value={d.dbName} disabled={d.dbMode !== 'create'} maxLength={128} aria-invalid={v.inv('dbName')} onChange={(val) => set('dbName', val)} />
+            <RadioGroup ariaLabel="Create database" value={d.dbMode} onChange={(val) => set('dbMode', val, 'dbName', 'dbSelect')} options={[{ value: 'create', label: 'Create Database :' }]} />
+            <TextField aria-label="Create database" value={d.dbName} disabled={d.dbMode !== 'create'} maxLength={63} placeholder="lepide_audit" aria-invalid={v.inv('dbName')}
+              help="Lowercase letters, numbers and _ (up to 63 characters)." onChange={(val) => set('dbName', val)} />
           </div>
           <div className="stack stack--sm">
-            <RadioGroup ariaLabel="Select database" value={d.dbMode} onChange={(val) => set('dbMode', val, 'dbName')} options={[{ value: 'select', label: 'Select Database :' }]} />
-            <SelectField aria-label="Select database" value={d.dbSelect} disabled={d.dbMode !== 'select'} options={['LEPIDE200', 'FSA_DB', 'LepideF1']} onChange={(val) => set('dbSelect', val)} />
+            <RadioGroup ariaLabel="Select database" value={d.dbMode} onChange={(val) => set('dbMode', val, 'dbName', 'dbSelect')} options={[{ value: 'select', label: 'Select Database :' }]} />
+            <SelectField aria-label="Select database" value={d.dbSelect} disabled={d.dbMode !== 'select' || !tested} placeholder={tested ? 'Select' : 'Test the connection first'}
+              aria-invalid={v.inv('dbSelect')} options={PG_DATABASES} onChange={(val) => set('dbSelect', val)} />
           </div>
         </div>
-        <Note lead="Note:" sep=" ">If you don't have SQL Server installed, then click the link to download the SQL Express edition.</Note>
-        <button type="button" className="add-data-source-linkbtn" onClick={() => toast({ variant: 'info', title: 'SQL Express', message: 'The Microsoft download page opens outside this prototype.' })}>
-          <Icon name="external" size={14} />http://www.microsoft.com/en-in/download/details.aspx?id=56840
-        </button>
       </>
     );
   } else if (cur === 'agent') {

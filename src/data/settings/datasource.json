@@ -114,9 +114,9 @@
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -126,15 +126,16 @@
         "domain": "myDomain00151",
         "agentStatus": "File Server Unavailable or Access Denied",
         "auditStatus": "Auditing Started",
-        "lastUpdate": "Dec 24 2024, 06:11 PM"
+        "lastUpdate": "Dec 24 2024, 06:11 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -144,15 +145,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Installed",
         "auditStatus": "Auditing Started",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -162,15 +164,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Installed via foreign Server",
         "auditStatus": "Auditing Started",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -180,15 +183,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Installed",
         "auditStatus": "Auditing Started",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -198,15 +202,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Not Installed",
         "auditStatus": "Auditing Stopped",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -216,15 +221,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Not Installed",
         "auditStatus": "Auditing Stopped",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -234,15 +240,16 @@
         "domain": "myDomain00152",
         "agentStatus": "Not Installed",
         "auditStatus": "Auditing Stopped",
-        "lastUpdate": "Dec 23 2024, 08:22 PM"
+        "lastUpdate": "Dec 23 2024, 08:22 PM",
+        "sslMode": "require"
       },
       {
         "communication": "agent",
         "logonUser": "Current user",
         "sharePath": "",
-        "sqlServer": "NDR27\\SQL16",
-        "database": "LEPIDE200",
-        "authMode": "Sql Server Authentication",
+        "sqlServer": "pg01.corp.local:5432",
+        "database": "lepide_audit",
+        "authMode": "Password",
         "timeGap": 24,
         "patternMode": true,
         "dataInsertion": "Lepide Console",
@@ -252,7 +259,8 @@
         "domain": "myDomain00152",
         "agentStatus": "Not Installed",
         "auditStatus": "Auditing Stopped",
-        "lastUpdate": "Dec 23 2025, 08:22 PM"
+        "lastUpdate": "Dec 23 2025, 08:22 PM",
+        "sslMode": "require"
       }
     ],
     "DOMAIN_COMPUTERS": [

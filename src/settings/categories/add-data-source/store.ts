@@ -15,7 +15,7 @@ export type DataSourceTile = { id: string; label: string; logo: string; activeDi
 export type AdDomain = { id: string; domain: string; controller: string; logon: string; config: AdConfig };
 export type FileServer = {
   id: string; name: string; type: ServerType; domain: string; agentStatus: AgentStatus; auditStatus: AuditStatus; lastUpdate: string;
-  communication: 'agent' | 'winrm'; logonUser: string; logonPassword?: string; sharePath: string; sqlServer: string; database: string;
+  communication: 'agent' | 'winrm'; logonUser: string; logonPassword?: string; sharePath: string; sqlServer: string; database: string; sslMode?: string;
   authMode: string; timeGap: number; patternMode: boolean; dataInsertion: string; domainController?: string;
 };
 export type DomainObject = { name: string; objectClass: string; dn: string };
