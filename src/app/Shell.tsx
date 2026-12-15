@@ -11,6 +11,13 @@ const NOT_GRANTED = 'Not granted by your administrator';
 const COLLAPSE_KEY = 'lepide.dockCollapsed';
 
 /* ------------------------------------------------------------------ Sidebar (02 § 2) */
+/** Collapsed rail: a sub-menu is a fly-out beside the dock. The dock's glass (backdrop-filter) and its overflow clip
+    anything inside it, fixed or not, so the fly-out is rendered at page level; the wrapper keeps the kit's
+    `.console--collapsed .lf-dock__sub` styles. Expanded, the sub-menu stays in the dock as an inline drop-down. */
+function flyout(collapsed: boolean, menu: ReactNode) {
+  return collapsed ? createPortal(<div className="console--collapsed lf-dock-flyout">{menu}</div>, document.body) : menu;
+}
+
 function Sidebar({ collapsed, onAccount, accountOpen }: { collapsed: boolean; onAccount: (el: HTMLElement) => void; accountOpen: boolean }) {
   const nav = useNavigate();
   const loc = useLocation();
@@ -19,6 +26,9 @@ function Sidebar({ collapsed, onAccount, accountOpen }: { collapsed: boolean; on
   const [openSub, setOpenSub] = useState<string | null>(null);
   const timer = useRef(0);
   const dockRef = useRef<HTMLElement>(null);
+  /** Parent buttons and their sub-menus by nav key (the collapsed fly-out lives outside the dock, so no DOM sibling walking). */
+  const parentBtn = useRef<Record<string, HTMLButtonElement | null>>({});
+  const subMenu = useRef<Record<string, HTMLDivElement | null>>({});
   const [fly, setFly] = useState<{ top: number; left: number }>({ top: 0, left: 90 });
 
   const allowed = (it: NavItem) => !it.permission || hasPermission(it.permission);
@@ -36,7 +46,7 @@ function Sidebar({ collapsed, onAccount, accountOpen }: { collapsed: boolean; on
     const dis = !allowed(it); const isCur = current === it.key; const hasSub = !!it.menu && !dis; const open = openSub === it.key;
     return (
       <div key={it.key} style={{ display: 'contents' }}>
-        <button type="button" className={'lf-dock__item' + (hasSub ? ' lf-dock__item--parent' : '')}
+        <button ref={(el) => { parentBtn.current[it.key] = el; }} type="button" className={'lf-dock__item' + (hasSub ? ' lf-dock__item--parent' : '')}
           aria-current={isCur ? 'page' : undefined} aria-disabled={dis || undefined} aria-expanded={hasSub ? open : undefined}
           data-tip={dis ? NOT_GRANTED : collapsed && !hasSub ? it.label : undefined}
           onClick={() => go(it)}
@@ -45,24 +55,24 @@ function Sidebar({ collapsed, onAccount, accountOpen }: { collapsed: boolean; on
           onFocus={(e) => { place(e.currentTarget); if (hasSub) setOpenSub(it.key); }}
           onKeyDown={(e) => {
             if (hasSub && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) {
-              e.preventDefault(); const el = e.currentTarget; place(el); setOpenSub(it.key);
-              requestAnimationFrame(() => (el.nextElementSibling?.querySelector('button') as HTMLElement | null)?.focus());
+              e.preventDefault(); place(e.currentTarget); setOpenSub(it.key);
+              requestAnimationFrame(() => subMenu.current[it.key]?.querySelector<HTMLElement>('button')?.focus());
             }
           }}>
           <span data-nav-icon>{it.icon && <ModuleIcon name={it.icon} size={19} />}</span>
           <span className="lf-dock__label">{it.label}</span>
           {hasSub && <Icon name="chevron" size={12} className="lf-dock__chev" />}
         </button>
-        {hasSub && (
-          <div className={'lf-dock__sub' + (open ? ' is-open' : '')} data-title={it.label}
+        {hasSub && flyout(collapsed,
+          <div ref={(el) => { subMenu.current[it.key] = el; }} className={'lf-dock__sub' + (open ? ' is-open' : '')} data-title={it.label}
             style={{ '--fly-top': fly.top + 'px', '--fly-left': fly.left + 'px' } as CSSProperties}
             onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => openLater(null, 220)}>
             <div className="lf-dock__sub-in" role="group" aria-label={`${it.label} pages`}
               onKeyDown={(e) => {
                 const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button')); const i = items.indexOf(document.activeElement as HTMLElement);
                 if (e.key === 'ArrowDown' && i < items.length - 1) { e.preventDefault(); items[i + 1].focus(); }
-                if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? items[i - 1] : (e.currentTarget.parentElement!.previousElementSibling as HTMLElement)).focus(); }
-                if (e.key === 'Escape') { setOpenSub(null); (e.currentTarget.parentElement!.previousElementSibling as HTMLElement).focus(); }
+                if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? items[i - 1] : parentBtn.current[it.key])?.focus(); }
+                if (e.key === 'Escape') { setOpenSub(null); parentBtn.current[it.key]?.focus(); }
               }}>
               {it.menu!.map((m) => (
                 <button key={m.path} type="button" className="lf-dock__subitem" tabIndex={open ? 0 : -1} onClick={() => { setOpenSub(null); nav(m.path); }}>
